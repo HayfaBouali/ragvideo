@@ -1,0 +1,13 @@
+cd ~/ragvideo
+cat > .gitignore <<'EOF'
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+
+# Fichiers générés par l'atelier
+data/frames/
+data/chroma_db/
+data/video_courante.txt
+question.wav
+EOF
