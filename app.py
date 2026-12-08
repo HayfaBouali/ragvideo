@@ -4,8 +4,10 @@
   - recherche par la voix : micro ou fichier audio -> Whisper -> anglais -> recherche par texte
 
 Lancement : uv run streamlit run app.py
+Version démo allégée (en ligne) : VIDEORAG_DEMO=1 uv run streamlit run app.py
 """
 import io
+import os
 from pathlib import Path
 
 import streamlit as st
@@ -15,7 +17,11 @@ from siglip_utils import DEVICE, SIGLIP_MODEL, load_siglip_model
 from video_indexer import (INTERVALLE, VIDEOS_DIR, changer_video, index_video, mmss,
                            nb_frames_indexees, video_courante)
 from video_retriever import search_images, search_similar_images
-from whisper_utils import WHISPER_MODEL, transcrire
+
+# Version en ligne allégée : pas de Whisper, pas d'indexation, pas de chargement de vidéo
+DEMO = os.environ.get("VIDEORAG_DEMO") == "1"
+if not DEMO:
+    from whisper_utils import WHISPER_MODEL, transcrire
 
 # Configuration
 st.set_page_config(layout="wide", page_title="VideoRAG : SigLIP2 + Chroma")
@@ -135,17 +141,24 @@ def charger_video(fichier):
 
 
 def main():
-    init_model()
-
+    # Pas d'init_model() ici : SigLIP2 est chargé à la première recherche
     with st.sidebar:
-        st.header("Vidéo")
-        fichier = st.file_uploader("📂 Charger une vidéo à indexer", type=EXTENSIONS)
+        if DEMO:
+            st.header("Démo en ligne")
+            fichier = None
+        else:
+            st.header("Vidéo")
+            fichier = st.file_uploader("📂 Charger une vidéo à indexer", type=EXTENSIONS)
         st.header("Paramètres")
         n_results = st.slider("Nombre de frames à retrouver", 1, 6, 3)
         st.caption(f"Retriever : SigLIP2 `{SIGLIP_MODEL}` ({DEVICE}) + Chroma")
-        st.caption(f"Voix : Whisper `{WHISPER_MODEL}`")
+        if not DEMO:
+            st.caption(f"Voix : Whisper `{WHISPER_MODEL}`")
 
     st.title("🎬 VideoRAG : recherche dans une vidéo")
+    if DEMO:
+        st.info("Démo en ligne allégée : recherche par texte et par image sur une vidéo "
+                "déjà indexée. La recherche par la voix (Whisper) est disponible en local.")
 
     if fichier is not None:
         charger_video(fichier)
@@ -154,7 +167,8 @@ def main():
     col1, col2 = st.columns([3, 1])
     col1.caption(f"{video_courante().name} — {nb} frames indexées "
                  f"(une toutes les {INTERVALLE} s)")
-    if col2.button("🔄 Indexer la vidéo", type="primary" if nb == 0 else "secondary"):
+    if not DEMO and col2.button("🔄 Indexer la vidéo",
+                                type="primary" if nb == 0 else "secondary"):
         st.session_state.message = indexer()
         st.rerun()  # réaffiche la page avec le nouveau nombre de frames
 
@@ -165,14 +179,17 @@ def main():
         st.info("La vidéo n'est pas encore indexée : cliquez sur « Indexer la vidéo ».")
         return
 
-    tab_text, tab_image, tab_voix = st.tabs(
-        ["📝 Recherche par texte", "🖼️ Recherche par image", "🎤 Recherche par la voix"])
-    with tab_text:
+    noms = ["📝 Recherche par texte", "🖼️ Recherche par image"]
+    if not DEMO:
+        noms.append("🎤 Recherche par la voix")
+    onglets = st.tabs(noms)
+    with onglets[0]:
         text_search_tab(n_results)
-    with tab_image:
+    with onglets[1]:
         image_search_tab(n_results)
-    with tab_voix:
-        voice_search_tab(n_results)
+    if not DEMO:
+        with onglets[2]:
+            voice_search_tab(n_results)
 
 
 main()
